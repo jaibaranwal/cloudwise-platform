@@ -11,7 +11,7 @@ Cloud intelligence platform for deterministic workload analysis, cost comparison
 - **Roll Number:** `2500321540074`
 - **Section:** CSE-DS A
 - **Selected Problem:** Problem 2 — CloudWise
-- **Personal Variant Suffix:** `74` (status tracked in [`docs/variant-74-status.md`](docs/variant-74-status.md))
+- **Personal Variant Suffix:** `74` — **BLOCKED** pending official variant mapping sheet (see [`docs/variant-74-status.md`](docs/variant-74-status.md))
 
 ---
 
@@ -55,7 +55,8 @@ See [`docs/architecture.md`](docs/architecture.md), [`docs/architecture.png`](do
 - **Database:** Neon PostgreSQL Free tier (pooled serverless connection) — no paid upgrades enabled.
 - **AI Inference:** Runs locally in the browser via `@huggingface/transformers` (WebGPU/WASM) with a deterministic local fallback parser. Zero paid inference APIs or credits are used.
 - **CI/CD & SCM:** GitHub Public repository with GitHub Actions free allowance.
-- **Verification Status:** Verified Free-tier setup on **Vercel Hobby** (`$0/month`) and **Neon PostgreSQL Free** (`$0/month`, project `cloudwise-platform`). No payment card added and no paid inference APIs used. Database environment variables (`DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`) remain to be transferred privately into Vercel Project Settings and local `.env.local` to activate live persistence.
+- **Verification Status:** Verified Free-tier setup on **Vercel Hobby** (`$0/month`) and **Neon PostgreSQL Free** (`$0/month`, project `cloudwise-platform`). No payment card added and no paid inference APIs used. `DATABASE_URL` (pooled), `DIRECT_URL` (direct), and `AUTH_SECRET` are configured as **Secret** environment variables in **Vercel Production and Preview**, and the Prisma schema (`8` tables) is synced to Neon PostgreSQL (`databaseConfigured: true` verified live).
+- **AI Copilot Verification Status:** Deterministic fallback extraction is verified live. Actual browser-side WebGPU/WASM model download and inference for `Xenova/flan-t5-small` remains **PENDING** real browser testing.
 
 ---
 
