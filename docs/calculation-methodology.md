@@ -40,7 +40,9 @@ instancesNeeded   = max(1, ceil(requestsPerSecond / effectiveCapacity))
 
 ## 6. Mixed-Plan Optimizer
 
-Exhaustively evaluates every `(tier, reservedBaseInstances)` combination for `tier ∈ {Small, Medium, Large}` and `0 ≤ reservedBaseInstances ≤ peakRequiredInstances`. Reserved base instances stay active 24×7 at 40% discount; burst instances above the reserved floor incur on-demand hourly rates with a 1-hour lag.
+Exhaustively evaluates every `(tier, reservedBaseInstances)` combination for `tier ∈ {Small, Medium, Large}` and `0 ≤ reservedBaseInstances ≤ peakRequiredInstances`. Reserved base instances stay active 24×7 at 40% discount (all 720 monthly hours); burst instances above the reserved floor incur on-demand hourly rates with a 1-hour lag.
+
+The **primary optimal configuration** is strictly the cheapest candidate with **zero SLA-breach hours**. Any cheaper candidates that experience SLA breaches are surfaced separately as `cheaperTradeOffs` so capacity shortfalls are never hidden.
 
 ## 7. Cash-Flow Break-Even Analysis
 

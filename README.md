@@ -44,7 +44,7 @@ All pricing, sizing, utilization, and billing parameters live in one centralized
 | Source Control & CI | GitHub Public Repo + GitHub Actions | SaaS | Version control, lint, typecheck, tests, and build verification |
 | PDF Reporting | `jsPDF` + `jspdf-autotable` | Client-side | Zero-cost downloadable architecture & cost report |
 
-See [`docs/architecture.md`](docs/architecture.md) for full component details and diagrams.
+See [`docs/architecture.md`](docs/architecture.md), [`docs/architecture.png`](docs/architecture.png), and [`docs/architecture.pdf`](docs/architecture.pdf) for full component details and diagrams.
 
 ---
 
@@ -55,7 +55,7 @@ See [`docs/architecture.md`](docs/architecture.md) for full component details an
 - **Database:** Neon PostgreSQL Free tier (pooled serverless connection) — no paid upgrades enabled.
 - **AI Inference:** Runs locally in the browser via `@huggingface/transformers` (WebGPU/WASM) with a deterministic local fallback parser. Zero paid inference APIs or credits are used.
 - **CI/CD & SCM:** GitHub Public repository with GitHub Actions free allowance.
-- **Verification Status:** Pending final cloud account linking for Neon and Vercel (see Final Status Report). No credit cards or billing accounts were added by this build.
+- **Verification Status:** Free-tier tooling only is configured in code; external account billing status for Neon and Vercel can only be confirmed after you complete account login and linking.
 
 ---
 
@@ -111,9 +111,10 @@ npm run build
 | `POST` | `/api/optimize` | Runs exhaustive mixed-plan optimizer and 48-month break-even analysis |
 | `POST` | `/api/ai/parse-workload` | Server-side deterministic fallback workload extractor |
 | `GET` | `/api/scenarios` | Lists owned and public scenarios |
-| `POST` | `/api/scenarios` | Saves a scenario snapshot with unguessable share token |
-| `GET` | `/api/scenarios/:id` | Retrieves a public, owned, or valid `?share=` token scenario |
-| `DELETE` | `/api/scenarios/:id` | Deletes an owner-verified scenario |
+| `POST` | `/api/scenarios` | **Auth required.** Saves a scenario (defaults to private; creates share token only when explicitly public) |
+| `GET` | `/api/scenarios/:id` | Retrieves a public, owned, or valid `?share=` token scenario (never leaks tokens to non-owners) |
+| `PATCH` | `/api/scenarios/:id` | **Owner required.** Explicitly toggles public sharing and creates/revokes share tokens |
+| `DELETE` | `/api/scenarios/:id` | **Owner required.** Deletes a scenario |
 | `GET` | `/api/scenarios/compare?a=&b=` | Compares two accessible scenarios |
 | `POST` | `/api/auth/register` | Creates an account with bcrypt password hashing and HTTP-only JWT cookie |
 | `POST` | `/api/auth/login` | Authenticates user and sets session cookie |

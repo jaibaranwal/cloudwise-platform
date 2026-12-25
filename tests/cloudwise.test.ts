@@ -212,7 +212,7 @@ describe("Deterministic Recommendation Engine", () => {
 });
 
 describe("Mixed-Plan Optimizer & Break-Even Analyzer", () => {
-  it("never costs more than pure on-demand baseline", () => {
+  it("selects cheapest candidate with zero SLA-breach hours and surfaces breached trade-offs separately", () => {
     const w = makeWorkload({
       hourlyRps: [
         60, 50, 40, 40, 50, 70, 110, 180, 220, 240, 260, 290,
@@ -221,8 +221,43 @@ describe("Mixed-Plan Optimizer & Break-Even Analyzer", () => {
     });
     const costs = calculateCostComparison(w);
     const opt = optimizeMixedPlan(w, costs);
-    expect(opt.optimal.totalMonthly).toBeLessThanOrEqual(opt.baselineOnDemandTotalMonthly + 0.01);
+    expect(opt.optimal.slaBreachHours).toBe(0);
+    expect(opt.optimal.totalMonthly).toBeLessThanOrEqual(opt.baselineReservedTotalMonthly + 0.01);
     expect(opt.candidatesEvaluated).toBeGreaterThan(3);
+    // Every reported trade-off must be strictly cheaper and have >= 1 SLA breach.
+    for (const t of opt.cheaperTradeOffs) {
+      expect(t.slaBreachHours).toBeGreaterThan(0);
+      expect(t.totalMonthly).toBeLessThan(opt.optimal.totalMonthly);
+    }
+  });
+
+  it("handles sudden traffic spikes with zero-SLA optimal and reserved 720h billing", () => {
+    const spikeCurve = Array(24).fill(20);
+    spikeCurve[12] = 600; // Sharp spike requiring many instances
+    const w = makeWorkload({ hourlyRps: spikeCurve });
+    const costs = calculateCostComparison(w);
+    const opt = optimizeMixedPlan(w, costs);
+    expect(opt.optimal.slaBreachHours).toBe(0);
+    // Reserved cost must equal reservedBase * hourlyRate * 0.6 * 720
+    expect(opt.optimal.reservedComputeMonthly).toBeCloseTo(
+      opt.optimal.reservedBaseInstances * opt.optimal.hourlyRate * 0.6 * 720,
+      6
+    );
+    expect(opt.cheaperTradeOffs.length).toBeGreaterThan(0);
+  });
+
+  it("handles zero traffic and very high sustained demand cleanly", () => {
+    const zero = makeWorkload({ hourlyRps: Array(24).fill(0) });
+    const zeroOpt = optimizeMixedPlan(zero, calculateCostComparison(zero));
+    expect(zeroOpt.optimal.slaBreachHours).toBe(0);
+    expect(zeroOpt.optimal.peakRequiredInstances).toBe(1);
+
+    const high = makeWorkload({ hourlyRps: Array(24).fill(2800) });
+    const highOpt = optimizeMixedPlan(high, calculateCostComparison(high));
+    expect(highOpt.optimal.slaBreachHours).toBe(0);
+    expect(highOpt.optimal.totalMonthly).toBeLessThanOrEqual(
+      highOpt.baselineOnDemandTotalMonthly + 0.01
+    );
   });
 
   it("detects cash-flow break-even month when cloud exceeds upkeep", () => {
@@ -236,13 +271,37 @@ describe("Mixed-Plan Optimizer & Break-Even Analyzer", () => {
 });
 
 describe("API Validation, Health Endpoint & AI Parser", () => {
-  it("returns mandatory fields from GET /health", async () => {
+  it("returns mandatory fields from GET /health in local dev", async () => {
     const res = await getHealth();
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.roll_no).toBe("2500321540074");
     expect(json.problem).toBe(2);
     expect(typeof json.commit).toBe("string");
+  });
+
+  it("fails loudly (503) in production when deployment commit SHA is missing", async () => {
+    const prevVercel = process.env.VERCEL;
+    const prevVSha = process.env.VERCEL_GIT_COMMIT_SHA;
+    const prevGSha = process.env.GIT_COMMIT_SHA;
+    const prevGhSha = process.env.GITHUB_SHA;
+    try {
+      process.env.VERCEL = "1";
+      delete process.env.VERCEL_GIT_COMMIT_SHA;
+      delete process.env.GIT_COMMIT_SHA;
+      delete process.env.GITHUB_SHA;
+      const res = await getHealth();
+      expect(res.status).toBe(503);
+      const json = await res.json();
+      expect(json.status).toBe("misconfigured");
+      expect(json.commit).toBeNull();
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+      if (prevVSha !== undefined) process.env.VERCEL_GIT_COMMIT_SHA = prevVSha;
+      if (prevGSha !== undefined) process.env.GIT_COMMIT_SHA = prevGSha;
+      if (prevGhSha !== undefined) process.env.GITHUB_SHA = prevGhSha;
+    }
   });
 
   it("rejects negative RPS and invalid curve length in schema", () => {

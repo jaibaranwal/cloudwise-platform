@@ -39,9 +39,10 @@ Accepts `{ "prompt": "..." }` and returns structured extracted fields from the d
 
 ## Scenarios
 
-- `GET /api/scenarios` — Lists owned and public scenarios.
-- `POST /api/scenarios` — Body `{ "workload": WorkloadInput, "isPublic": boolean }`. Creates a scenario snapshot and random share token.
-- `GET /api/scenarios/:id?share=<token>` — Returns scenario snapshot if public, owned by requester, or presenting a valid share token.
+- `GET /api/scenarios` — Lists owned and public scenarios. Never exposes `shareToken` for non-owned scenarios.
+- `POST /api/scenarios` — **Auth required (`401` if unauthenticated).** Body `{ "workload": WorkloadInput, "isPublic"?: boolean }`. Defaults `isPublic` to `false` (private); generates a share token only when explicitly enabled.
+- `GET /api/scenarios/:id?share=<token>` — Returns scenario snapshot if public, owned by requester, or presenting a valid share token. Never leaks `shareToken` to non-owners.
+- `PATCH /api/scenarios/:id` — **Owner required (`401`/`403`).** Body `{ "isPublic": boolean }`. Creates or revokes share tokens explicitly.
 - `DELETE /api/scenarios/:id` — Owner-authenticated deletion (`401` unauthenticated, `403` non-owner).
 - `GET /api/scenarios/compare?a=<id>&b=<id>` — Returns two accessible scenario snapshots side by side.
 
