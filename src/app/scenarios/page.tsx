@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Copy, Trash2, ExternalLink, Plus, Database, Check } from "lucide-react";
+import { Copy, Trash2, ExternalLink, Plus, Database, Check, Lock, Globe } from "lucide-react";
 import { formatINR } from "@/lib/calculations/format";
 
 interface ScenarioItem {
@@ -64,6 +64,32 @@ export default function ScenariosPage() {
       setScenarios((prev) => prev.filter((s) => s.id !== id));
     } catch {
       setError("Network error while deleting scenario.");
+    }
+  };
+
+  const handleToggleVisibility = async (item: ScenarioItem) => {
+    setError(null);
+    try {
+      const nextPublic = !item.isPublic;
+      const res = await fetch(`/api/scenarios/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPublic: nextPublic }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Could not update sharing settings.");
+        return;
+      }
+      setScenarios((prev) =>
+        prev.map((s) =>
+          s.id === item.id
+            ? { ...s, isPublic: Boolean(data.isPublic), shareToken: data.shareToken ?? null }
+            : s
+        )
+      );
+    } catch {
+      setError("Network error while updating sharing settings.");
     }
   };
 
@@ -166,6 +192,23 @@ export default function ScenariosPage() {
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2 text-[11.5px]">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium ${
+                      s.isPublic
+                        ? "bg-[var(--cw-violet-soft)] text-[var(--cw-violet)]"
+                        : "bg-[var(--cw-mist)] text-[var(--cw-ink-secondary)]"
+                    }`}
+                  >
+                    {s.isPublic ? (
+                      <>
+                        <Globe className="w-3 h-3" /> Public
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3 h-3" /> Private
+                      </>
+                    )}
+                  </span>
                   <span className="px-2 py-0.5 rounded-full bg-[var(--cw-mist)] text-[var(--cw-ink-secondary)]">
                     Best: {s.lowestCostModel}
                   </span>
@@ -192,21 +235,40 @@ export default function ScenariosPage() {
                   Open Snapshot <ExternalLink className="w-3.5 h-3.5" />
                 </Link>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyLink(s)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--cw-border)] text-[12px] hover:border-[var(--cw-violet)]"
-                  >
-                    {copiedId === s.id ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[var(--cw-teal)]" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" /> Share
-                      </>
-                    )}
-                  </button>
+                  {s.isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleVisibility(s)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--cw-border)] text-[12px] hover:border-[var(--cw-violet)]"
+                    >
+                      {s.isPublic ? (
+                        <>
+                          <Lock className="w-3.5 h-3.5" /> Make Private
+                        </>
+                      ) : (
+                        <>
+                          <Globe className="w-3.5 h-3.5" /> Enable Sharing
+                        </>
+                      )}
+                    </button>
+                  )}
+                  {s.isOwner && s.isPublic && s.shareToken && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyLink(s)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--cw-border)] text-[12px] hover:border-[var(--cw-violet)]"
+                    >
+                      {copiedId === s.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[var(--cw-teal)]" /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" /> Copy Link
+                        </>
+                      )}
+                    </button>
+                  )}
                   {s.isOwner && (
                     <button
                       type="button"

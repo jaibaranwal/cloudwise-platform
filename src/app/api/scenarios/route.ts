@@ -52,24 +52,28 @@ export async function GET() {
     return NextResponse.json(
       {
         databaseConfigured: true,
-        scenarios: scenarios.map((s) => ({
-          id: s.id,
-          name: s.name,
-          description: s.description,
-          isPublic: s.isPublic,
-          isOwner: session ? s.ownerId === session.userId : false,
-          createdAt: s.createdAt,
-          updatedAt: s.updatedAt,
-          shareToken: s.shares[0]?.token ?? null,
-          serviceModel: s.recommendation?.serviceModel ?? null,
-          deploymentModel: s.recommendation?.deploymentModel ?? null,
-          lowestCostModel: s.costEstimate?.lowestCostModel ?? null,
-          monthlyTotalInr: s.costEstimate?.monthlyTotalInr ?? 0,
-          elasticitySavings: s.costEstimate?.elasticitySavings ?? 0,
-          slaBreachHours: s.costEstimate?.slaBreachHours ?? 0,
-          users: s.workload?.users ?? 0,
-          peakRps: s.workload?.trafficProfile?.peakRps ?? 0,
-        })),
+        scenarios: scenarios.map((s) => {
+          const isOwner = Boolean(session && s.ownerId && s.ownerId === session.userId);
+          return {
+            id: s.id,
+            name: s.name,
+            description: s.description,
+            isPublic: s.isPublic,
+            isOwner,
+            createdAt: s.createdAt,
+            updatedAt: s.updatedAt,
+            // Never expose share tokens in public/non-owner listings.
+            shareToken: isOwner ? (s.shares[0]?.token ?? null) : null,
+            serviceModel: s.recommendation?.serviceModel ?? null,
+            deploymentModel: s.recommendation?.deploymentModel ?? null,
+            lowestCostModel: s.costEstimate?.lowestCostModel ?? null,
+            monthlyTotalInr: s.costEstimate?.monthlyTotalInr ?? 0,
+            elasticitySavings: s.costEstimate?.elasticitySavings ?? 0,
+            slaBreachHours: s.costEstimate?.slaBreachHours ?? 0,
+            users: s.workload?.users ?? 0,
+            peakRps: s.workload?.trafficProfile?.peakRps ?? 0,
+          };
+        }),
       },
       { status: 200 }
     );
@@ -96,6 +100,14 @@ export async function POST(request: Request) {
     );
   }
 
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json(
+      { error: "Authentication required. Please sign in to save scenarios." },
+      { status: 401 }
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -118,14 +130,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const session = await getSession();
     const { workload, isPublic } = parsed.data;
     const estimate = estimateWorkload(workload);
 
     const peakRps = Math.max(0, ...workload.hourlyRps);
     const minRps = Math.min(...workload.hourlyRps);
     const avgRps = workload.hourlyRps.reduce((sum, v) => sum + v, 0) / 24;
-    const shareToken = crypto.randomBytes(18).toString("base64url");
+    // Share tokens are created only when the owner explicitly requests public sharing.
+    const shareToken = isPublic ? crypto.randomBytes(18).toString("base64url") : null;
 
     const costMap = Object.fromEntries(
       estimate.costs.models.map((m) => [m.id, m.totalMonthly])
@@ -135,10 +147,9 @@ export async function POST(request: Request) {
       data: {
         name: workload.name,
         description: workload.description ?? null,
-        // Unauthenticated demo saves are stored as shareable public snapshots
-        // without assigning ownership to another user.
-        isPublic: session ? isPublic : true,
-        ownerId: session?.userId ?? null,
+        // Always default to private unless the authenticated owner explicitly opts in.
+        isPublic: Boolean(isPublic),
+        ownerId: session.userId,
         workload: {
           create: {
             users: workload.users,
@@ -188,11 +199,15 @@ export async function POST(request: Request) {
             snapshotJson: estimate as unknown as Prisma.InputJsonValue,
           },
         },
-        shares: {
-          create: {
-            token: shareToken,
-          },
-        },
+        ...(shareToken
+          ? {
+              shares: {
+                create: {
+                  token: shareToken,
+                },
+              },
+            }
+          : {}),
       },
       include: {
         shares: true,
@@ -201,7 +216,7 @@ export async function POST(request: Request) {
 
     await prisma.auditLog.create({
       data: {
-        userId: session?.userId ?? null,
+        userId: session.userId,
         action: "scenario.created",
         entityType: "Scenario",
         entityId: created.id,
@@ -212,8 +227,11 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         id: created.id,
+        isPublic: created.isPublic,
         shareToken,
-        shareUrl: `/scenario/${created.id}?share=${shareToken}`,
+        shareUrl: shareToken
+          ? `/scenario/${created.id}?share=${shareToken}`
+          : `/scenario/${created.id}`,
         estimate,
       },
       { status: 201 }

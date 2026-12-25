@@ -11,7 +11,18 @@ import { workloadInputSchema } from "@/lib/validation/workload";
 
 export default function AnalyzePage() {
   const router = useRouter();
-  const { workload, updateWorkload, applyTemplate, estimate, databaseConfigured } = useWorkspace();
+  const {
+    workload,
+    updateWorkload,
+    applyTemplate,
+    estimate,
+    estimateLoading,
+    estimateError,
+    estimateIssues,
+    user,
+    databaseConfigured,
+  } = useWorkspace();
+  const [isPublic, setIsPublic] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ type: "ok" | "error"; text: string; url?: string } | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -33,12 +44,20 @@ export default function AnalyzePage() {
       return;
     }
 
+    if (!user) {
+      setSaveMessage({
+        type: "error",
+        text: "Please sign in before saving scenarios. New scenarios default to private.",
+      });
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch("/api/scenarios", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workload: parsed.data, isPublic: true }),
+        body: JSON.stringify({ workload: parsed.data, isPublic }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -47,7 +66,9 @@ export default function AnalyzePage() {
       }
       setSaveMessage({
         type: "ok",
-        text: "Scenario saved with a shareable link.",
+        text: data.isPublic
+          ? "Scenario saved publicly with a shareable link."
+          : "Scenario saved privately to your account.",
         url: data.shareUrl,
       });
     } catch {
@@ -74,15 +95,26 @@ export default function AnalyzePage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleSaveScenario()}
-          disabled={saving}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--cw-violet)] hover:bg-[var(--cw-violet-hover)] disabled:opacity-60 text-white text-[13px] font-medium transition-colors"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? "Saving..." : "Save Scenario"}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex items-center gap-2 text-[12.5px] text-[var(--cw-ink-secondary)] px-3 py-2 rounded-xl border border-[var(--cw-border)] bg-[var(--cw-surface)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isPublic}
+              onChange={(e) => setIsPublic(e.target.checked)}
+              className="accent-[var(--cw-violet)]"
+            />
+            Make public &amp; shareable
+          </label>
+          <button
+            type="button"
+            onClick={() => void handleSaveScenario()}
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--cw-violet)] hover:bg-[var(--cw-violet-hover)] disabled:opacity-60 text-white text-[13px] font-medium transition-colors"
+          >
+            <Save className="w-4 h-4" />
+            {saving ? "Saving..." : isPublic ? "Save Public Scenario" : "Save Private Scenario"}
+          </button>
+        </div>
       </div>
 
       {!databaseConfigured && (
@@ -92,10 +124,29 @@ export default function AnalyzePage() {
         </div>
       )}
 
-      {validationError && (
-        <div className="p-3.5 rounded-xl bg-[var(--cw-rose-soft)] text-[var(--cw-rose)] text-[13px] flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          {validationError}
+      {(validationError || (estimateError && estimateIssues.length > 0)) && (
+        <div className="p-3.5 rounded-xl bg-[var(--cw-rose-soft)] text-[var(--cw-rose)] text-[13px] space-y-1">
+          <div className="flex items-center gap-2 font-medium">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {validationError ?? estimateError}
+          </div>
+          {estimateIssues.map((issue, idx) => (
+            <div key={idx} className="text-[12px] pl-6">
+              {issue.path ? `${issue.path}: ` : ""}
+              {issue.message}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!user && (
+        <div className="p-3.5 rounded-xl bg-[var(--cw-violet-soft)]/60 border border-[var(--cw-violet)]/20 text-[12.5px] text-[var(--cw-ink-secondary)] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Live analysis runs via <code className="font-mono">POST /api/estimate</code>. Sign in to save private scenarios to your account.
+          </span>
+          <Link href="/auth" className="font-semibold text-[var(--cw-violet)] hover:underline">
+            Sign In →
+          </Link>
         </div>
       )}
 
@@ -345,8 +396,13 @@ export default function AnalyzePage() {
         {/* Sticky Review Summary */}
         <aside className="lg:col-span-4 space-y-4">
           <div className="sticky top-22 rounded-2xl p-5 bg-[var(--cw-surface)] border border-[var(--cw-border)] space-y-4">
-            <div className="text-[12px] uppercase tracking-wider font-semibold text-[var(--cw-violet)]">
-              Live Review Summary
+            <div className="text-[12px] uppercase tracking-wider font-semibold text-[var(--cw-violet)] flex items-center justify-between">
+              <span>Live Review Summary</span>
+              {estimateLoading && (
+                <span className="text-[11px] font-normal normal-case text-[var(--cw-ink-muted)]">
+                  Updating…
+                </span>
+              )}
             </div>
 
             <div className="p-4 rounded-xl bg-[var(--cw-sidebar)] text-white">
