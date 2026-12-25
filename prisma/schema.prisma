@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  passwordHash String
+  role         String     @default("user")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  scenarios    Scenario[]
+  auditLogs    AuditLog[]
+
+  @@index([email])
+}
+
+model Scenario {
+  id          String          @id @default(cuid())
+  name        String
+  description String?
+  isPublic    Boolean         @default(false)
+  ownerId     String?
+  owner       User?           @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  workload       Workload?
+  recommendation Recommendation?
+  costEstimate   CostEstimate?
+  shares         ScenarioShare[]
+
+  @@index([ownerId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}
+
+model Workload {
+  id                            String          @id @default(cuid())
+  scenarioId                    String          @unique
+  scenario                      Scenario        @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  users                         Int
+  storageGb                     Float
+  egressGb                      Float
+  requiresOsControl             Boolean
+  dataMustStayOnPrem            Boolean
+  appType                       String          // "custom" | "ready_made"
+  prefersManagedRuntime         Boolean
+  needsExternalCloudConnectivity Boolean
+  sharedCommunityGovernance     Boolean
+  templateId                    String?
+  trafficProfile                TrafficProfile?
+}
+
+model TrafficProfile {
+  id         String   @id @default(cuid())
+  workloadId String   @unique
+  workload   Workload @relation(fields: [workloadId], references: [id], onDelete: Cascade)
+  label      String
+  /** JSON array of 24 hourly RPS numbers. */
+  hourlyRps  Json
+  peakRps    Float
+  avgRps     Float
+  minRps     Float
+}
+
+model Recommendation {
+  id                  String   @id @default(cuid())
+  scenarioId          String   @unique
+  scenario            Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  serviceModel        String   // "IaaS" | "PaaS" | "SaaS"
+  deploymentModel     String   // "Public" | "Private" | "Hybrid" | "Community"
+  serviceRationale    String
+  deploymentRationale String
+  rulesTriggered      Json
+  alternatives        Json
+}
+
+model CostEstimate {
+  id                  String   @id @default(cuid())
+  scenarioId          String   @unique
+  scenario            Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  lowestCostModel     String
+  monthlyTotalInr     Float
+  iaasOnDemandTotal   Float
+  iaasReservedTotal   Float
+  paasTotal           Float
+  saasTotal           Float
+  onPremiseTotal      Float
+  storageCostMonthly  Float
+  transferCostMonthly Float
+  elasticitySavings   Float
+  slaBreachHours      Int
+  /** Complete structured estimate snapshot for fast read/share rendering. */
+  snapshotJson        Json
+}
+
+model ScenarioShare {
+  id         String    @id @default(cuid())
+  scenarioId String
+  scenario   Scenario  @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  token      String    @unique
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([token])
+  @@index([scenarioId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}
