@@ -55,7 +55,7 @@ See [`docs/architecture.md`](docs/architecture.md), [`docs/architecture.png`](do
 - **Database:** Neon PostgreSQL Free tier (pooled serverless connection) — no paid upgrades enabled.
 - **AI Inference:** Runs locally in the browser via `@huggingface/transformers` (WebGPU/WASM) with a deterministic local fallback parser. Zero paid inference APIs or credits are used.
 - **CI/CD & SCM:** GitHub Public repository with GitHub Actions free allowance.
-- **Verification Status:** Free-tier tooling only is configured in code; external account billing status for Neon and Vercel can only be confirmed after you complete account login and linking.
+- **Verification Status:** Verified Free-tier setup on **Vercel Hobby** (`$0/month`) and **Neon PostgreSQL Free** (`$0/month`, project `cloudwise-platform`). No payment card added and no paid inference APIs used. Database environment variables (`DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`) remain to be transferred privately into Vercel Project Settings and local `.env.local` to activate live persistence.
 
 ---
 
@@ -127,9 +127,9 @@ Full schemas and examples: [`docs/api-reference.md`](docs/api-reference.md).
 
 ## 7. Important Links
 
-- **GitHub Repository:** `https://github.com/jaibaranwal/cloudwise-platform` (to be confirmed upon creation)
-- **Live Deployment URL:** *Pending Vercel deployment*
-- **Health Endpoint:** *Pending Vercel deployment* (`/health`)
+- **GitHub Repository:** https://github.com/jaibaranwal/cloudwise-platform (`PUBLIC`, branch `main`)
+- **Live Deployment URL:** https://cloudwise-platform.vercel.app
+- **Health Endpoint:** https://cloudwise-platform.vercel.app/health
 - **Demo Video Link:** *Pending recording*
 
 ---
