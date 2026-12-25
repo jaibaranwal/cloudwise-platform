@@ -21,10 +21,14 @@ export interface MixedPlanCandidate {
 }
 
 export interface MixedPlanOptimizationResult {
+  /** Lowest-cost candidate satisfying strictly zero SLA-breach hours. */
   optimal: MixedPlanCandidate;
+  /** Cheaper candidates that incur >= 1 SLA breach hour (shown separately as trade-offs). */
+  cheaperTradeOffs: MixedPlanCandidate[];
   baselineOnDemandTotalMonthly: number;
   baselineReservedTotalMonthly: number;
   candidatesEvaluated: number;
+  /** Top zero-SLA alternatives ordered by total monthly cost. */
   topAlternatives: MixedPlanCandidate[];
 }
 
@@ -33,9 +37,12 @@ export interface MixedPlanOptimizationResult {
  * Evaluates every IaaS tier (Small, Medium, Large) and every reserved base count
  * from 0 up to that tier's peak required instances.
  *
- * Reserved instances stay active 24x7 (720 hrs/month @ 40% discount) and eliminate
- * scale-up lag for traffic up to reservedBaseInstances. On-demand burst instances
- * scale dynamically with a 1-hour provisioning delay above the reserved floor.
+ * Primary selection: lowest-cost candidate with ZERO SLA-breach hours.
+ * Any cheaper candidates with SLA breaches are returned separately under
+ * `cheaperTradeOffs` so lag trade-offs are transparent and never silently selected.
+ *
+ * Reserved instances remain committed for all 720 hours/month @ 40% discount.
+ * On-demand burst instances above the reserved floor follow the 1-hour scale-up delay.
  */
 export function optimizeMixedPlan(
   workload: WorkloadInput,
@@ -108,20 +115,36 @@ export function optimizeMixedPlan(
     }
   }
 
-  // Sort by lowest total monthly cost, breaking ties by fewer SLA breach hours.
-  candidates.sort((a, b) => {
+  const compareByCostThenSla = (a: MixedPlanCandidate, b: MixedPlanCandidate) => {
     if (Math.abs(a.totalMonthly - b.totalMonthly) > 0.01) {
       return a.totalMonthly - b.totalMonthly;
     }
     return a.slaBreachHours - b.slaBreachHours;
-  });
+  };
+
+  // Primary optimal MUST satisfy zero SLA-breach hours.
+  const zeroSlaCandidates = candidates
+    .filter((c) => c.slaBreachHours === 0)
+    .sort(compareByCostThenSla);
+
+  const optimal = zeroSlaCandidates[0] ?? candidates.sort(compareByCostThenSla)[0]!;
+
+  // Show any cheaper candidates that incur SLA breaches separately as trade-offs.
+  const cheaperTradeOffs = candidates
+    .filter(
+      (c) =>
+        c.slaBreachHours > 0 && c.totalMonthly + 0.01 < optimal.totalMonthly
+    )
+    .sort(compareByCostThenSla)
+    .slice(0, 5);
 
   return {
-    optimal: candidates[0]!,
+    optimal,
+    cheaperTradeOffs,
     baselineOnDemandTotalMonthly: onDemandRow.totalMonthly,
     baselineReservedTotalMonthly: reservedRow.totalMonthly,
     candidatesEvaluated: candidates.length,
-    topAlternatives: candidates.slice(0, 5),
+    topAlternatives: zeroSlaCandidates.slice(0, 5),
   };
 }
 

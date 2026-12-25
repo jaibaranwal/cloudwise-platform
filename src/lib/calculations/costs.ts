@@ -186,7 +186,7 @@ export function calculateCostComparison(workload: WorkloadInput): CostComparison
       transferMonthly: 0,
       totalMonthly: onPremMonthlyTotal,
       slaBreachHours: 0,
-      notes: `Upfront ₹${upfrontHardwareTotal.toLocaleString("en-IN")} amortized over 36 mo + ₹${monthlyUpkeepTotal.toLocaleString("en-IN")}/mo upkeep. Local hardware excludes cloud storage/egress fees.`,
+      notes: `Upfront ₹${upfrontHardwareTotal.toLocaleString("en-IN")} amortized over 36 mo + ₹${monthlyUpkeepTotal.toLocaleString("en-IN")}/mo upkeep. Cloud storage/egress fees are ₹0 because data resides on local hardware (LAN/on-site storage assumed included; no cloud vendor pricing invented).`,
     },
   ];
 

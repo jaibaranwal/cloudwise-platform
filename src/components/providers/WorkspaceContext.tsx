@@ -1,6 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { DEFAULT_TEMPLATE, WORKLOAD_TEMPLATES } from "@/config/workload-templates";
 import { estimateWorkload, type EstimateResponse } from "@/lib/calculations";
 import type { PartialWorkloadExtraction, WorkloadInput } from "@/lib/validation/workload";
@@ -12,13 +19,25 @@ export interface AuthUser {
   role: string;
 }
 
+export interface ApiValidationIssue {
+  path: string;
+  message: string;
+}
+
 interface WorkspaceContextValue {
   workload: WorkloadInput;
   setWorkload: (next: WorkloadInput) => void;
   updateWorkload: (patch: Partial<WorkloadInput>) => void;
   applyTemplate: (templateId: string) => void;
   applyCopilotExtraction: (extraction: PartialWorkloadExtraction) => void;
+  /** Authoritative estimate returned by POST /api/estimate. */
   estimate: EstimateResponse;
+  estimateSource: "api" | "initial-preview";
+  estimateLoading: boolean;
+  estimateError: string | null;
+  estimateIssues: ApiValidationIssue[];
+  isEstimateStale: boolean;
+  retryEstimate: () => void;
   theme: "light" | "dark";
   toggleTheme: () => void;
   copilotOpen: boolean;
@@ -45,16 +64,33 @@ const DEFAULT_WORKLOAD: WorkloadInput = {
   templateId: DEFAULT_TEMPLATE.id,
 };
 
+// Initial synchronous preview strictly for first SSR/CSR frame before the
+// authoritative POST /api/estimate response completes.
+const INITIAL_PREVIEW_ESTIMATE: EstimateResponse = estimateWorkload(DEFAULT_WORKLOAD);
+
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [workload, setWorkloadState] = useState<WorkloadInput>(DEFAULT_WORKLOAD);
+  const [estimate, setEstimate] = useState<EstimateResponse>(INITIAL_PREVIEW_ESTIMATE);
+  const [estimateSource, setEstimateSource] = useState<"api" | "initial-preview">(
+    "initial-preview"
+  );
+  const [estimateLoading, setEstimateLoading] = useState<boolean>(false);
+  const [estimateError, setEstimateError] = useState<string | null>(null);
+  const [estimateIssues, setEstimateIssues] = useState<ApiValidationIssue[]>([]);
+  const [isEstimateStale, setIsEstimateStale] = useState<boolean>(true);
+  const [refreshTick, setRefreshTick] = useState<number>(0);
+
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [copilotOpen, setCopilotOpen] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [databaseConfigured, setDatabaseConfigured] = useState(false);
 
-  // Persist theme locally
+  const abortRef = useRef<AbortController | null>(null);
+  const isFirstFetchRef = useRef<boolean>(true);
+
+  // Restore theme & active workload locally
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("cw-theme");
@@ -74,7 +110,76 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const refreshAuth = async () => {
+  // Authoritative backend estimation via POST /api/estimate
+  useEffect(() => {
+    setIsEstimateStale(true);
+    setEstimateError(null);
+    setEstimateIssues([]);
+
+    const delayMs = isFirstFetchRef.current ? 0 : 180;
+    isFirstFetchRef.current = false;
+
+    const timer = window.setTimeout(() => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setEstimateLoading(true);
+      fetch("/api/estimate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(workload),
+        signal: controller.signal,
+      })
+        .then(async (res) => {
+          const data = await res.json();
+          if (controller.signal.aborted) return;
+
+          if (!res.ok) {
+            setEstimateError(data.error ?? "Estimate API request failed.");
+            setEstimateIssues(Array.isArray(data.issues) ? data.issues : []);
+            // Keep stale flag true so consumers never treat an older result as authoritative.
+            setIsEstimateStale(true);
+            return;
+          }
+
+          setEstimate(data as EstimateResponse);
+          setEstimateSource("api");
+          setEstimateError(null);
+          setEstimateIssues([]);
+          setIsEstimateStale(false);
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            return;
+          }
+          if (controller.signal.aborted) return;
+          setEstimateError("Unable to reach POST /api/estimate. Check your connection.");
+          setIsEstimateStale(true);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setEstimateLoading(false);
+          }
+        });
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [workload, refreshTick]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const retryEstimate = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  const refreshAuth = useCallback(async () => {
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
       if (res.ok) {
@@ -85,11 +190,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Keep current state if offline
     }
-  };
+  }, []);
 
   useEffect(() => {
     void refreshAuth();
-  }, []);
+  }, [refreshAuth]);
 
   const setWorkload = (next: WorkloadInput) => {
     setWorkloadState(next);
@@ -175,8 +280,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const estimate = useMemo(() => estimateWorkload(workload), [workload]);
-
   return (
     <WorkspaceContext.Provider
       value={{
@@ -186,6 +289,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         applyTemplate,
         applyCopilotExtraction,
         estimate,
+        estimateSource,
+        estimateLoading,
+        estimateError,
+        estimateIssues,
+        isEstimateStale,
+        retryEstimate,
         theme,
         toggleTheme,
         copilotOpen,

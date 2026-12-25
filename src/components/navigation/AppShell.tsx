@@ -62,6 +62,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     applyCopilotExtraction,
     workload,
     estimate,
+    estimateLoading,
+    estimateError,
+    isEstimateStale,
+    retryEstimate,
   } = useWorkspace();
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -222,8 +226,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Menu className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <div className="text-[11px] uppercase tracking-wider font-medium text-[var(--cw-ink-muted)] truncate">
-                Active Workload
+              <div className="text-[11px] uppercase tracking-wider font-medium text-[var(--cw-ink-muted)] truncate flex items-center gap-2">
+                <span>Active Workload</span>
+                {estimateLoading && (
+                  <span className="text-[var(--cw-violet)] normal-case tracking-normal font-normal">
+                    · Syncing with API…
+                  </span>
+                )}
+                {!estimateLoading && !estimateError && !isEstimateStale && (
+                  <span className="text-[var(--cw-teal)] normal-case tracking-normal font-normal">
+                    · API verified
+                  </span>
+                )}
               </div>
               <div className="text-[14px] font-semibold text-[var(--cw-ink)] truncate">
                 {workload.name}
@@ -260,6 +274,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 p-4 lg:p-7 max-w-[1280px] w-full mx-auto">
+          {estimateError && (
+            <div className="mb-4 p-3.5 rounded-xl bg-[var(--cw-rose-soft)] border border-[var(--cw-rose)]/30 text-[var(--cw-rose)] text-[13px] flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 font-medium">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                {estimateError}
+                {isEstimateStale && " (Displayed figures may be out of date.)"}
+              </span>
+              <button
+                type="button"
+                onClick={retryEstimate}
+                className="px-2.5 py-1 rounded-lg bg-[var(--cw-rose)] text-white text-[12px] font-medium"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           {children}
         </main>
       </div>
@@ -346,7 +376,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--cw-teal-soft)] text-[var(--cw-teal)]">
                     <CheckCircle2 className="w-3 h-3" />
-                    {result.engine === "local-transformer" ? "Local Model" : "Structured Fallback"}
+                    {result.engine === "local-transformer"
+                      ? "Local Model Output"
+                      : "Deterministic Fallback"}
                   </span>
                   <span className="text-[11px] text-[var(--cw-ink-muted)] cw-tabular">
                     {Math.round(result.extraction.confidence * 100)}% conf.

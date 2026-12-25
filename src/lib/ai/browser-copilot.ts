@@ -96,7 +96,7 @@ export async function parseWorkloadInBrowser(
       engine: "structured-fallback",
       modelId: null,
       notice:
-        "Parsed with the transparent local structured extractor. Load the browser-side Hugging Face model for neural extraction.",
+        "Deterministic fallback extractor (not AI model-generated). Enable the local Transformers.js toggle above to run Xenova/flan-t5-small inside your browser.",
     };
   }
 
@@ -107,7 +107,7 @@ export async function parseWorkloadInBrowser(
       engine: "structured-fallback",
       modelId: null,
       notice:
-        "Local Transformers.js model could not be loaded in this browser session. Using transparent structured extraction instead (no data left your device).",
+        "On-device Transformers.js model could not be loaded in this browser environment. Fell back to the deterministic parser (not AI model-generated; zero workload data left your device).",
     };
   }
 
@@ -144,7 +144,7 @@ export async function parseWorkloadInBrowser(
       engine: "structured-fallback",
       modelId: null,
       notice:
-        "On-device model inference encountered an error. Fell back transparently to structured extraction.",
+        "On-device model inference encountered an error. Fell back to the deterministic parser (not AI model-generated).",
     };
   }
 }

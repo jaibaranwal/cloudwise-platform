@@ -116,6 +116,47 @@ export default function CostsPage() {
             </tbody>
           </table>
         </div>
+
+        {optimizer.cheaperTradeOffs.length > 0 && (
+          <div className="p-4 rounded-xl bg-[var(--cw-amber-soft)]/60 border border-[var(--cw-amber)]/30 space-y-2.5">
+            <div>
+              <div className="text-[12.5px] font-semibold text-[var(--cw-amber)]">
+                Cheaper Trade-Offs (Contain SLA Breach Hours)
+              </div>
+              <p className="text-[12px] text-[var(--cw-ink-secondary)]">
+                These combinations cost less than the zero-SLA optimal plan above, but experience lag-induced capacity shortfalls during spikes.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12px] text-left">
+                <thead className="text-[10.5px] uppercase tracking-wider text-[var(--cw-ink-muted)]">
+                  <tr>
+                    <th className="py-1.5 pr-3">Tier</th>
+                    <th className="py-1.5 px-3 text-right">Reserved Base</th>
+                    <th className="py-1.5 px-3 text-right">Total / Mo</th>
+                    <th className="py-1.5 pl-3 text-right">SLA Breach Hours</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--cw-amber)]/20">
+                  {optimizer.cheaperTradeOffs.map((c) => (
+                    <tr key={`tradeoff-${c.tierId}-${c.reservedBaseInstances}`}>
+                      <td className="py-1.5 pr-3 font-medium">{c.tierLabel}</td>
+                      <td className="py-1.5 px-3 text-right cw-tabular">
+                        {c.reservedBaseInstances} / {c.peakRequiredInstances}
+                      </td>
+                      <td className="py-1.5 px-3 text-right font-semibold cw-tabular">
+                        {formatINR(c.totalMonthly)}
+                      </td>
+                      <td className="py-1.5 pl-3 text-right font-semibold text-[var(--cw-rose)] cw-tabular">
+                        {c.slaBreachHours} hr
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* IaaS tier matrix */}
@@ -181,7 +222,7 @@ export default function CostsPage() {
               Optimal Reserved Base + On-Demand Burst
             </h2>
             <p className="text-[12.5px] text-[var(--cw-ink-muted)]">
-              Exhaustively evaluated {optimizer.candidatesEvaluated} valid (tier × reserved base) combinations.
+              Exhaustively evaluated {optimizer.candidatesEvaluated} valid (tier × reserved base) combinations. Primary selection enforces strictly <strong>zero SLA-breach hours</strong>.
             </p>
           </div>
           <div className="text-right">
@@ -225,6 +266,47 @@ export default function CostsPage() {
             </tbody>
           </table>
         </div>
+
+        {optimizer.cheaperTradeOffs.length > 0 && (
+          <div className="p-4 rounded-xl bg-[var(--cw-amber-soft)]/60 border border-[var(--cw-amber)]/30 space-y-2.5">
+            <div>
+              <div className="text-[12.5px] font-semibold text-[var(--cw-amber)]">
+                Cheaper Trade-Offs (Contain SLA Breach Hours)
+              </div>
+              <p className="text-[12px] text-[var(--cw-ink-secondary)]">
+                These combinations cost less than the zero-SLA optimal plan above, but experience lag-induced capacity shortfalls during spikes.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12px] text-left">
+                <thead className="text-[10.5px] uppercase tracking-wider text-[var(--cw-ink-muted)]">
+                  <tr>
+                    <th className="py-1.5 pr-3">Tier</th>
+                    <th className="py-1.5 px-3 text-right">Reserved Base</th>
+                    <th className="py-1.5 px-3 text-right">Total / Mo</th>
+                    <th className="py-1.5 pl-3 text-right">SLA Breach Hours</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--cw-amber)]/20">
+                  {optimizer.cheaperTradeOffs.map((c) => (
+                    <tr key={`tradeoff-${c.tierId}-${c.reservedBaseInstances}`}>
+                      <td className="py-1.5 pr-3 font-medium">{c.tierLabel}</td>
+                      <td className="py-1.5 px-3 text-right cw-tabular">
+                        {c.reservedBaseInstances} / {c.peakRequiredInstances}
+                      </td>
+                      <td className="py-1.5 px-3 text-right font-semibold cw-tabular">
+                        {formatINR(c.totalMonthly)}
+                      </td>
+                      <td className="py-1.5 pl-3 text-right font-semibold text-[var(--cw-rose)] cw-tabular">
+                        {c.slaBreachHours} hr
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* BONUS B: Cash-Flow Break-Even Analyzer */}
